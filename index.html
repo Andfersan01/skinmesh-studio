@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>SkinMesh 3D Studio (Offline)</title>
+  <title>SkinMesh 3D Studio (Offline • Todos os Formatos)</title>
   <style>
     :root {
       --bg: #0b0f17;
@@ -115,7 +115,7 @@
     }
     .dropzone input { display: none; }
     .dropzone strong { display: block; margin-bottom: 4px; color: #fff; }
-    .dropzone span { font-size: 0.82rem; color: var(--muted); }
+    .dropzone span { font-size: 0.8rem; color: var(--muted); }
 
     .alert {
       margin-top: 12px;
@@ -135,6 +135,12 @@
       background: rgba(34, 197, 94, 0.14);
       border: 1px solid rgba(34, 197, 94, 0.45);
       color: #bbf7d0;
+    }
+    .alert.info {
+      display: block;
+      background: rgba(56, 189, 248, 0.14);
+      border: 1px solid rgba(56, 189, 248, 0.45);
+      color: #bae6fd;
     }
 
     .meta-grid {
@@ -345,25 +351,24 @@
         <div class="logo">3D</div>
         <div>
           <h1>SkinMesh 3D Studio</h1>
-          <p>Processamento offline em lote • Malha somente na pele • Máx. 10 min</p>
+          <p>Qualquer formato de vídeo • Offline frame a frame • Malha somente na pele</p>
         </div>
       </div>
       <div class="badges">
-        <span class="badge">Modo: Offline (Qualidade Máx.)</span>
+        <span class="badge">Todos os formatos (FFmpeg WASM)</span>
         <span class="badge" id="engineBadge">Motor: Carregando IA...</span>
       </div>
     </div>
   </header>
 
   <main>
-    <!-- Painel lateral -->
     <section class="card">
       <h2>1. Vídeo e Configurações</h2>
 
       <label class="dropzone" id="dropzone">
-        <input type="file" id="fileInput" accept="video/mp4,video/webm,video/quicktime,.mp4,.webm,.mov" />
-        <strong>Clique ou arraste um vídeo aqui</strong>
-        <span>MP4, WebM ou MOV • Máximo de 10 minutos</span>
+        <input type="file" id="fileInput" accept="video/*,.mp4,.webm,.mov,.mkv,.avi,.wmv,.flv,.3gp,.m4v,.ts,.mts,.mpeg,.mpg,.ogv,.vob,.rmvb" />
+        <strong>Clique ou arraste qualquer vídeo aqui</strong>
+        <span>MP4, MKV, AVI, MOV, WebM, WMV, FLV, 3GP, TS, MPEG e outros • Máx. 10 min</span>
       </label>
 
       <div id="validationAlert" class="alert"></div>
@@ -433,13 +438,12 @@
       </div>
     </section>
 
-    <!-- Área de visualização -->
     <section class="card">
       <h2>2. Visualização Frame a Frame (Offline)</h2>
 
       <div class="preview-wrap" id="previewWrap">
         <div class="placeholder" id="placeholder">
-          Envie um vídeo de até 10 minutos para processar cada frame sem pressa e aplicar a malha 3D somente sobre a pele.
+          Envie um vídeo de até 10 minutos (em qualquer formato). Se o navegador não abrir o formato nativamente, o app converte automaticamente com FFmpeg WASM.
         </div>
         <canvas id="outputCanvas" style="display:none;"></canvas>
       </div>
@@ -457,7 +461,6 @@
         </div>
       </div>
 
-      <!-- Resultado final -->
       <div class="result-section" id="resultSection">
         <h2 style="margin-top:6px;">3. Resultado Final</h2>
         <div class="preview-wrap">
@@ -469,7 +472,6 @@
           <button id="reprocessBtn" class="btn-secondary">Processar novamente</button>
         </div>
 
-        <!-- Pesquisa obrigatória -->
         <div class="survey-box" id="surveyBox">
           <h3>O resultado ficou bom?</h3>
           <p>Sua avaliação é salva localmente neste navegador.</p>
@@ -491,7 +493,7 @@
 
   <script type="module">
     const MAX_SECONDS = 600; // 10 minutos
-    const STORAGE_KEY = "skinmesh_3d_feedback_v2";
+    const STORAGE_KEY = "skinmesh_3d_feedback_v3";
 
     const engineBadge = document.getElementById("engineBadge");
     const dropzone = document.getElementById("dropzone");
@@ -550,6 +552,9 @@
     let faceLandmarker = null;
     let faceTessellation = null;
 
+    let ffmpegInstance = null;
+    let ffmpegUtil = null;
+
     let lastObjVertices = [];
     let lastObjFaces = [];
 
@@ -594,6 +599,57 @@
     }
     initMediaPipe();
 
+    async function loadFFmpeg() {
+      if (ffmpegInstance) return ffmpegInstance;
+      const { FFmpeg } = await import("https://unpkg.com/@ffmpeg/ffmpeg@0.12.10/dist/esm/index.js");
+      ffmpegUtil = await import("https://unpkg.com/@ffmpeg/util@0.12.1/dist/esm/index.js");
+      const ffmpeg = new FFmpeg();
+      ffmpeg.on("progress", ({ progress }) => {
+        const pct = Math.min(99, Math.max(0, Math.round((progress || 0) * 100)));
+        progressPct.textContent = `${pct}%`;
+        progressFill.style.width = `${pct}%`;
+      });
+      await ffmpeg.load({
+        coreURL: await ffmpegUtil.toBlobURL("https://unpkg.com/@ffmpeg/core@0.12.6/dist/esm/ffmpeg-core.js", "text/javascript"),
+        wasmURL: await ffmpegUtil.toBlobURL("https://unpkg.com/@ffmpeg/core@0.12.6/dist/esm/ffmpeg-core.wasm", "application/wasm")
+      });
+      ffmpegInstance = ffmpeg;
+      return ffmpeg;
+    }
+
+    async function transcodeToMp4(file) {
+      showAlert(`Formato não nativo no navegador. Convertendo "${file.name}" automaticamente via FFmpeg WASM...`, "info");
+      statusText.textContent = "Convertendo formato de vídeo (FFmpeg)...";
+      progressPct.textContent = "0%";
+      progressFill.style.width = "0%";
+
+      const ffmpeg = await loadFFmpeg();
+      const ext = (file.name.split(".").pop() || "bin").toLowerCase();
+      const inputName = `input.${ext}`;
+      const outputName = "converted.mp4";
+
+      await ffmpeg.writeFile(inputName, await ffmpegUtil.fetchFile(file));
+      await ffmpeg.exec([
+        "-i", inputName,
+        "-movflags", "faststart",
+        "-pix_fmt", "yuv420p",
+        "-c:v", "libx264",
+        "-preset", "ultrafast",
+        "-crf", "24",
+        "-an",
+        outputName
+      ]);
+
+      const data = await ffmpeg.readFile(outputName);
+      await ffmpeg.deleteFile(inputName).catch(() => {});
+      await ffmpeg.deleteFile(outputName).catch(() => {});
+
+      const blob = new Blob([data.buffer], { type: "video/mp4" });
+      progressPct.textContent = "0%";
+      progressFill.style.width = "0%";
+      return new File([blob], file.name.replace(/\.[^.]+$/, "") + ".mp4", { type: "video/mp4" });
+    }
+
     fpsRange.addEventListener("input", () => fpsVal.textContent = `${fpsRange.value} fps`);
     densityRange.addEventListener("input", () => densityVal.textContent = `${densityRange.value} px`);
     opacityRange.addEventListener("input", () => opacityVal.textContent = `${opacityRange.value}%`);
@@ -606,10 +662,10 @@
     dropzone.addEventListener("drop", (e) => {
       e.preventDefault();
       dropzone.classList.remove("dragover");
-      if (e.dataTransfer.files && e.dataTransfer.files[0]) handleFile(e.dataTransfer.files[0]);
+      if (e.dataTransfer.files && e.dataTransfer.files[0]) handleFile(e.dataTransfer.files[0], false);
     });
     fileInput.addEventListener("change", () => {
-      if (fileInput.files && fileInput.files[0]) handleFile(fileInput.files[0]);
+      if (fileInput.files && fileInput.files[0]) handleFile(fileInput.files[0], false);
     });
 
     function formatTime(sec) {
@@ -628,12 +684,13 @@
       validationAlert.className = `alert ${type}`;
     }
 
-    function handleFile(file) {
+    function handleFile(file, alreadyConverted) {
       if (isProcessing) return;
       resultSection.classList.remove("active");
       surveyMsg.className = "alert";
       surveyMsg.textContent = "";
       rateButtons.forEach(b => b.classList.remove("selected"));
+      processBtn.disabled = true;
 
       if (currentUrl) URL.revokeObjectURL(currentUrl);
       currentUrl = URL.createObjectURL(file);
@@ -644,33 +701,51 @@
         const dur = sourceVideo.duration;
         metaGrid.style.display = "grid";
         metaName.textContent = file.name;
-        metaDuration.textContent = formatTime(dur);
+        metaDuration.textContent = isFinite(dur) ? formatTime(dur) : "-";
         metaRes.textContent = `${sourceVideo.videoWidth}x${sourceVideo.videoHeight}`;
         metaSize.textContent = formatSize(file.size);
 
-        if (!isFinite(dur) || dur <= 0) {
-          showAlert("Não foi possível ler a duração deste vídeo.", "error");
-          processBtn.disabled = true;
+        if (!isFinite(dur) || dur <= 0 || sourceVideo.videoWidth === 0) {
+          if (!alreadyConverted) {
+            tryConvert(file);
+            return;
+          }
+          showAlert("Não foi possível ler a duração ou resolução deste vídeo.", "error");
           currentFile = null;
           return;
         }
         if (dur > MAX_SECONDS) {
           showAlert(`Vídeo bloqueado: duração de ${formatTime(dur)} excede o limite máximo de 10:00.`, "error");
-          processBtn.disabled = true;
           currentFile = null;
           return;
         }
         currentFile = file;
-        showAlert(`Vídeo válido (${formatTime(dur)}). Pronto para processamento offline frame a frame.`, "ok");
+        const extra = alreadyConverted ? " (convertido automaticamente)" : "";
+        showAlert(`Vídeo válido (${formatTime(dur)})${extra}. Pronto para processamento offline frame a frame.`, "ok");
         processBtn.disabled = false;
         statusText.textContent = "Pronto para iniciar.";
       };
 
       sourceVideo.onerror = () => {
-        showAlert("Formato não suportado ou arquivo corrompido.", "error");
-        processBtn.disabled = true;
+        if (!alreadyConverted) {
+          tryConvert(file);
+          return;
+        }
+        showAlert("Não foi possível abrir nem converter este arquivo. Verifique se é um vídeo válido.", "error");
         currentFile = null;
       };
+    }
+
+    async function tryConvert(originalFile) {
+      try {
+        const convertedFile = await transcodeToMp4(originalFile);
+        handleFile(convertedFile, true);
+      } catch (err) {
+        console.error("Erro na conversão FFmpeg:", err);
+        showAlert("Falha ao converter automaticamente este formato no navegador (verifique sua conexão para carregar o FFmpeg WASM).", "error");
+        statusText.textContent = "Falha na conversão.";
+        currentFile = null;
+      }
     }
 
     function isSkinPixelColor(r, g, b) {
@@ -746,7 +821,7 @@
           const mx = Math.floor((ix / width) * maskW);
           const my = Math.floor((iy / height) * maskH);
           const cls = mask[my * maskW + mx];
-          return cls === 2 || cls === 3; // somente pele do corpo ou rosto
+          return cls === 2 || cls === 3;
         }
         const idx = (iy * width + ix) * 4;
         return isSkinPixelColor(data[idx], data[idx + 1], data[idx + 2]);
@@ -877,7 +952,6 @@
       placeholder.style.display = "none";
       outputCanvas.style.display = "block";
 
-      // Resolução original (HD/Full HD) no modo offline ou reduzida se desmarcado
       const maxWidth = fullResCheck.checked ? sourceVideo.videoWidth : 720;
       const scale = Math.min(1, maxWidth / sourceVideo.videoWidth);
       const width = Math.max(160, Math.round(sourceVideo.videoWidth * scale));
@@ -896,7 +970,6 @@
       const totalFrames = Math.max(1, Math.floor(duration * fps));
       const frameStep = 1 / fps;
 
-      // captureStream(0) + requestFrame() para gravação offline exata frame a frame
       const stream = outputCanvas.captureStream(0);
       const track = stream.getVideoTracks()[0];
       const mimeType = MediaRecorder.isTypeSupported("video/webm;codecs=vp9")
@@ -929,7 +1002,6 @@
         progressFill.style.width = `${pct}%`;
         frameInfo.textContent = `Frame ${i + 1} / ${totalFrames} (${formatTime(t)}) • ${width}x${height}`;
 
-        // Cede apenas um frame ao navegador para atualizar a UI sem travar
         await new Promise((r) => setTimeout(r, 0));
       }
 
