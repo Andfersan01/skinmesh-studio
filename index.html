@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>SkinMesh 3D Studio</title>
+  <title>SkinMesh 3D Studio (Offline)</title>
   <style>
     :root {
       --bg: #0b0f17;
@@ -136,12 +136,6 @@
       border: 1px solid rgba(34, 197, 94, 0.45);
       color: #bbf7d0;
     }
-    .alert.info {
-      display: block;
-      background: rgba(56, 189, 248, 0.12);
-      border: 1px solid rgba(56, 189, 248, 0.4);
-      color: #bae6fd;
-    }
 
     .meta-grid {
       display: grid;
@@ -184,6 +178,16 @@
       padding: 2px;
       cursor: pointer;
     }
+
+    .checkbox-row {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      margin-top: 12px;
+      font-size: 0.84rem;
+      color: var(--muted);
+    }
+    .checkbox-row input { width: auto; accent-color: var(--accent); }
 
     .btn-row {
       display: flex;
@@ -341,11 +345,11 @@
         <div class="logo">3D</div>
         <div>
           <h1>SkinMesh 3D Studio</h1>
-          <p>Malha 3D somente sobre a pele • Frame a frame • Máx. 10 min</p>
+          <p>Processamento offline em lote • Malha somente na pele • Máx. 10 min</p>
         </div>
       </div>
       <div class="badges">
-        <span class="badge">Limite: 10:00</span>
+        <span class="badge">Modo: Offline (Qualidade Máx.)</span>
         <span class="badge" id="engineBadge">Motor: Carregando IA...</span>
       </div>
     </div>
@@ -399,13 +403,13 @@
       </div>
 
       <div class="control">
-        <label><span>Taxa de análise (FPS)</span><strong id="fpsVal">10 fps</strong></label>
-        <input type="range" id="fpsRange" min="4" max="24" value="10" />
+        <label><span>Taxa de análise (FPS offline)</span><strong id="fpsVal">12 fps</strong></label>
+        <input type="range" id="fpsRange" min="1" max="30" value="12" />
       </div>
 
       <div class="control">
-        <label><span>Densidade da malha (espaçamento)</span><strong id="densityVal">20 px</strong></label>
-        <input type="range" id="densityRange" min="10" max="40" value="20" />
+        <label><span>Densidade da malha (espaçamento)</span><strong id="densityVal">18 px</strong></label>
+        <input type="range" id="densityRange" min="8" max="40" value="18" />
       </div>
 
       <div class="control">
@@ -418,19 +422,24 @@
         <input type="color" id="meshColor" value="#22d3ee" />
       </div>
 
+      <label class="checkbox-row">
+        <input type="checkbox" id="fullResCheck" checked />
+        <span>Processar na resolução original (HD / Full HD)</span>
+      </label>
+
       <div class="btn-row">
-        <button id="processBtn" class="btn-primary" disabled>Analisar Vídeo</button>
+        <button id="processBtn" class="btn-primary" disabled>Processar Frame a Frame</button>
         <button id="cancelBtn" class="btn-danger" style="display:none;">Cancelar</button>
       </div>
     </section>
 
     <!-- Área de visualização -->
     <section class="card">
-      <h2>2. Visualização Frame a Frame</h2>
+      <h2>2. Visualização Frame a Frame (Offline)</h2>
 
       <div class="preview-wrap" id="previewWrap">
         <div class="placeholder" id="placeholder">
-          Envie um vídeo de até 10 minutos para aplicar a malha 3D somente sobre a pele.
+          Envie um vídeo de até 10 minutos para processar cada frame sem pressa e aplicar a malha 3D somente sobre a pele.
         </div>
         <canvas id="outputCanvas" style="display:none;"></canvas>
       </div>
@@ -444,7 +453,7 @@
           <div class="progress-fill" id="progressFill"></div>
         </div>
         <div style="margin-top:6px; font-size:0.78rem; color:var(--muted);" id="frameInfo">
-          Frame 0 / 0
+          Frame 0 / 0 • Resolução: -
         </div>
       </div>
 
@@ -455,7 +464,7 @@
           <video id="resultVideo" controls></video>
         </div>
         <div class="btn-row">
-          <a id="downloadLink" class="btn btn-primary" download="skinmesh-3d-resultado.webm">Baixar vídeo (.webm)</a>
+          <a id="downloadLink" class="btn btn-primary" download="skinmesh-3d-offline.webm">Baixar vídeo (.webm)</a>
           <button id="exportObjBtn" class="btn-secondary">Exportar malha 3D (.obj)</button>
           <button id="reprocessBtn" class="btn-secondary">Processar novamente</button>
         </div>
@@ -482,7 +491,7 @@
 
   <script type="module">
     const MAX_SECONDS = 600; // 10 minutos
-    const STORAGE_KEY = "skinmesh_3d_feedback_v1";
+    const STORAGE_KEY = "skinmesh_3d_feedback_v2";
 
     const engineBadge = document.getElementById("engineBadge");
     const dropzone = document.getElementById("dropzone");
@@ -501,6 +510,7 @@
     const densityRange = document.getElementById("densityRange");
     const opacityRange = document.getElementById("opacityRange");
     const meshColorEl = document.getElementById("meshColor");
+    const fullResCheck = document.getElementById("fullResCheck");
 
     const fpsVal = document.getElementById("fpsVal");
     const densityVal = document.getElementById("densityVal");
@@ -535,17 +545,14 @@
     let isProcessing = false;
     let resultBlobUrl = null;
 
-    // Estado da IA MediaPipe
     let aiReady = false;
     let imageSegmenter = null;
     let faceLandmarker = null;
     let faceTessellation = null;
 
-    // Última malha 3D capturada para exportação .obj
     let lastObjVertices = [];
     let lastObjFaces = [];
 
-    // Carregamento opcional do MediaPipe Tasks Vision (CDN)
     async function initMediaPipe() {
       try {
         const vision = await import("https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.14/vision_bundle.mjs");
@@ -587,12 +594,10 @@
     }
     initMediaPipe();
 
-    // Labels dos sliders
     fpsRange.addEventListener("input", () => fpsVal.textContent = `${fpsRange.value} fps`);
     densityRange.addEventListener("input", () => densityVal.textContent = `${densityRange.value} px`);
     opacityRange.addEventListener("input", () => opacityVal.textContent = `${opacityRange.value}%`);
 
-    // Drag & Drop
     dropzone.addEventListener("dragover", (e) => {
       e.preventDefault();
       dropzone.classList.add("dragover");
@@ -656,7 +661,7 @@
           return;
         }
         currentFile = file;
-        showAlert(`Vídeo válido (${formatTime(dur)}). Pronto para análise frame a frame.`, "ok");
+        showAlert(`Vídeo válido (${formatTime(dur)}). Pronto para processamento offline frame a frame.`, "ok");
         processBtn.disabled = false;
         statusText.textContent = "Pronto para iniciar.";
       };
@@ -719,7 +724,6 @@
       const imgData = ctxSample.getImageData(0, 0, width, height);
       const data = imgData.data;
 
-      // Gera máscara de pele (IA multiclass: 2 = body-skin, 3 = face-skin) ou fallback YCbCr/HSV
       let mask = null;
       let maskW = width, maskH = height;
       if (useAI && imageSegmenter) {
@@ -748,7 +752,6 @@
         return isSkinPixelColor(data[idx], data[idx + 1], data[idx + 2]);
       };
 
-      // Fundo
       if (mode === "overlay") {
         ctxOut.drawImage(sourceVideo, 0, 0, width, height);
       } else if (mode === "mask") {
@@ -771,7 +774,7 @@
       }
 
       ctxOut.strokeStyle = hexToRgba(color, alpha);
-      ctxOut.lineWidth = 1.1;
+      ctxOut.lineWidth = Math.max(1, width / 900);
       ctxOut.beginPath();
 
       if (captureObj) {
@@ -779,7 +782,6 @@
         lastObjFaces = [];
       }
 
-      // Malha geométrica somente na pele
       if (meshType === "hexagonal") {
         const r = step * 0.62;
         const dx = r * 1.5;
@@ -845,14 +847,13 @@
       }
       ctxOut.stroke();
 
-      // Face Mesh 3D adicional (MediaPipe) sobreposto na pele do rosto
       if (useAI && faceLandmarker && faceTessellation && meshType === "facemesh") {
         try {
           const faceRes = faceLandmarker.detect(sampleCanvas);
           if (faceRes.faceLandmarks && faceRes.faceLandmarks.length > 0) {
             const lms = faceRes.faceLandmarks[0];
             ctxOut.strokeStyle = hexToRgba("#38bdf8", Math.min(1, alpha + 0.1));
-            ctxOut.lineWidth = 0.85;
+            ctxOut.lineWidth = Math.max(0.8, width / 1100);
             ctxOut.beginPath();
             for (const conn of faceTessellation) {
               const a = lms[conn.start];
@@ -876,7 +877,8 @@
       placeholder.style.display = "none";
       outputCanvas.style.display = "block";
 
-      const maxWidth = 640;
+      // Resolução original (HD/Full HD) no modo offline ou reduzida se desmarcado
+      const maxWidth = fullResCheck.checked ? sourceVideo.videoWidth : 720;
       const scale = Math.min(1, maxWidth / sourceVideo.videoWidth);
       const width = Math.max(160, Math.round(sourceVideo.videoWidth * scale));
       const height = Math.max(120, Math.round(sourceVideo.videoHeight * scale));
@@ -894,7 +896,9 @@
       const totalFrames = Math.max(1, Math.floor(duration * fps));
       const frameStep = 1 / fps;
 
-      const stream = outputCanvas.captureStream(fps);
+      // captureStream(0) + requestFrame() para gravação offline exata frame a frame
+      const stream = outputCanvas.captureStream(0);
+      const track = stream.getVideoTracks()[0];
       const mimeType = MediaRecorder.isTypeSupported("video/webm;codecs=vp9")
         ? "video/webm;codecs=vp9"
         : "video/webm";
@@ -906,21 +910,27 @@
       const stopped = new Promise((resolve) => { recorder.onstop = resolve; });
 
       recorder.start();
-      statusText.textContent = "Analisando frame a frame...";
+      statusText.textContent = "Processando frame a frame (offline)...";
 
       for (let i = 0; i < totalFrames; i++) {
         if (isCancelled) break;
         const t = Math.min(duration - 0.01, i * frameStep);
         await seekTo(sourceVideo, t);
+
         const captureObj = (i === Math.floor(totalFrames / 2));
         drawFrame(ctxOut, ctxSample, width, height, captureObj);
+
+        if (track && typeof track.requestFrame === "function") {
+          track.requestFrame();
+        }
 
         const pct = Math.round(((i + 1) / totalFrames) * 100);
         progressPct.textContent = `${pct}%`;
         progressFill.style.width = `${pct}%`;
-        frameInfo.textContent = `Frame ${i + 1} / ${totalFrames} (${formatTime(t)})`;
+        frameInfo.textContent = `Frame ${i + 1} / ${totalFrames} (${formatTime(t)}) • ${width}x${height}`;
 
-        await new Promise((r) => setTimeout(r, Math.max(8, Math.round(1000 / (fps * 1.4)))));
+        // Cede apenas um frame ao navegador para atualizar a UI sem travar
+        await new Promise((r) => setTimeout(r, 0));
       }
 
       recorder.stop();
@@ -951,13 +961,12 @@
     reprocessBtn.addEventListener("click", startProcessing);
     cancelBtn.addEventListener("click", () => { isCancelled = true; });
 
-    // Exportar malha 3D (.obj)
     exportObjBtn.addEventListener("click", () => {
       if (!lastObjVertices.length || !lastObjFaces.length) {
         alert("Processe o vídeo no modo Triangular ou Face Mesh para gerar a malha .obj.");
         return;
       }
-      const lines = ["# SkinMesh 3D Studio - Malha de pele (.obj)"];
+      const lines = ["# SkinMesh 3D Studio (Offline) - Malha de pele (.obj)"];
       for (const v of lastObjVertices) lines.push(`v ${v[0]} ${v[1]} ${v[2]}`);
       for (const f of lastObjFaces) lines.push(`f ${f[0]} ${f[1]} ${f[2]}`);
       const blob = new Blob([lines.join("\n")], { type: "text/plain" });
@@ -969,7 +978,6 @@
       URL.revokeObjectURL(url);
     });
 
-    // Pesquisa de satisfação
     function loadHistory() {
       try { return JSON.parse(localStorage.getItem(STORAGE_KEY) || "[]"); }
       catch { return []; }
