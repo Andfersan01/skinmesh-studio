@@ -1,0 +1,868 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>SkinMesh Studio</title>
+  <style>
+    :root {
+      --bg: #0b0f17;
+      --surface: #131a27;
+      --surface-2: #1b2436;
+      --border: #273248;
+      --text: #e6edf7;
+      --muted: #93a4bd;
+      --accent: #38bdf8;
+      --accent-2: #22d3ee;
+      --success: #22c55e;
+      --warning: #f59e0b;
+      --danger: #ef4444;
+    }
+
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body {
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Inter, sans-serif;
+      background: radial-gradient(circle at top, #131f35 0%, var(--bg) 55%);
+      color: var(--text);
+      min-height: 100vh;
+      line-height: 1.5;
+    }
+
+    header {
+      border-bottom: 1px solid var(--border);
+      background: rgba(11, 15, 23, 0.8);
+      backdrop-filter: blur(10px);
+      padding: 16px 24px;
+      position: sticky;
+      top: 0;
+      z-index: 20;
+    }
+    .header-inner {
+      max-width: 1180px;
+      margin: 0 auto;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      flex-wrap: wrap;
+    }
+    .brand {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+    }
+    .logo {
+      width: 38px;
+      height: 38px;
+      border-radius: 10px;
+      background: linear-gradient(135deg, var(--accent), #6366f1);
+      display: grid;
+      place-items: center;
+      font-weight: 800;
+      color: #06101d;
+    }
+    .brand h1 { font-size: 1.15rem; letter-spacing: 0.2px; }
+    .brand p { font-size: 0.82rem; color: var(--muted); }
+    .badge {
+      font-size: 0.78rem;
+      padding: 5px 10px;
+      border-radius: 999px;
+      background: var(--surface-2);
+      border: 1px solid var(--border);
+      color: var(--accent-2);
+    }
+
+    main {
+      max-width: 1180px;
+      margin: 24px auto;
+      padding: 0 20px 60px;
+      display: grid;
+      grid-template-columns: 360px 1fr;
+      gap: 20px;
+    }
+    @media (max-width: 920px) {
+      main { grid-template-columns: 1fr; }
+    }
+
+    .card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 16px;
+      padding: 20px;
+      box-shadow: 0 10px 30px rgba(0, 0, 0, 0.25);
+    }
+    .card h2 {
+      font-size: 1rem;
+      margin-bottom: 14px;
+      color: #fff;
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+
+    .dropzone {
+      border: 2px dashed var(--border);
+      border-radius: 12px;
+      padding: 24px 16px;
+      text-align: center;
+      cursor: pointer;
+      transition: 0.2s ease;
+      background: rgba(255, 255, 255, 0.02);
+    }
+    .dropzone:hover, .dropzone.dragover {
+      border-color: var(--accent);
+      background: rgba(56, 189, 248, 0.06);
+    }
+    .dropzone input { display: none; }
+    .dropzone strong { display: block; margin-bottom: 4px; color: #fff; }
+    .dropzone span { font-size: 0.82rem; color: var(--muted); }
+
+    .alert {
+      margin-top: 12px;
+      padding: 10px 12px;
+      border-radius: 10px;
+      font-size: 0.85rem;
+      display: none;
+    }
+    .alert.error {
+      display: block;
+      background: rgba(239, 68, 68, 0.14);
+      border: 1px solid rgba(239, 68, 68, 0.45);
+      color: #fecaca;
+    }
+    .alert.ok {
+      display: block;
+      background: rgba(34, 197, 94, 0.14);
+      border: 1px solid rgba(34, 197, 94, 0.45);
+      color: #bbf7d0;
+    }
+
+    .meta-grid {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 8px;
+      margin-top: 14px;
+    }
+    .meta-item {
+      background: var(--surface-2);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 8px 10px;
+    }
+    .meta-item small { display: block; font-size: 0.72rem; color: var(--muted); }
+    .meta-item span { font-size: 0.84rem; font-weight: 600; word-break: break-word; }
+
+    .control { margin-top: 14px; }
+    .control label {
+      display: flex;
+      justify-content: space-between;
+      font-size: 0.84rem;
+      color: var(--muted);
+      margin-bottom: 6px;
+    }
+    .control label strong { color: var(--text); }
+    select, input[type="range"], input[type="color"] {
+      width: 100%;
+    }
+    select {
+      background: var(--surface-2);
+      border: 1px solid var(--border);
+      color: var(--text);
+      padding: 9px 10px;
+      border-radius: 8px;
+      font-size: 0.88rem;
+    }
+    input[type="color"] {
+      height: 36px;
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      background: var(--surface-2);
+      padding: 2px;
+      cursor: pointer;
+    }
+
+    .btn-row {
+      display: flex;
+      gap: 10px;
+      margin-top: 18px;
+      flex-wrap: wrap;
+    }
+    button, a.btn {
+      flex: 1;
+      border: none;
+      border-radius: 10px;
+      padding: 11px 14px;
+      font-size: 0.9rem;
+      font-weight: 600;
+      cursor: pointer;
+      transition: 0.18s ease;
+      text-align: center;
+      text-decoration: none;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 6px;
+    }
+    .btn-primary {
+      background: linear-gradient(135deg, var(--accent), #3b82f6);
+      color: #06101d;
+    }
+    .btn-primary:hover:not(:disabled) { filter: brightness(1.08); }
+    .btn-primary:disabled { opacity: 0.45; cursor: not-allowed; }
+    .btn-danger {
+      background: rgba(239, 68, 68, 0.18);
+      color: #fca5a5;
+      border: 1px solid rgba(239, 68, 68, 0.4);
+    }
+    .btn-secondary {
+      background: var(--surface-2);
+      color: var(--text);
+      border: 1px solid var(--border);
+    }
+
+    .preview-wrap {
+      position: relative;
+      width: 100%;
+      background: #070a10;
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      overflow: hidden;
+      aspect-ratio: 16 / 9;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+    }
+    .preview-wrap canvas, .preview-wrap video {
+      max-width: 100%;
+      max-height: 100%;
+      display: block;
+    }
+    .placeholder {
+      text-align: center;
+      color: var(--muted);
+      font-size: 0.9rem;
+      padding: 20px;
+    }
+
+    .progress-box {
+      margin-top: 14px;
+      background: var(--surface-2);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 12px 14px;
+    }
+    .progress-top {
+      display: flex;
+      justify-content: space-between;
+      font-size: 0.84rem;
+      margin-bottom: 8px;
+    }
+    .progress-bar {
+      height: 8px;
+      background: #0d1320;
+      border-radius: 999px;
+      overflow: hidden;
+    }
+    .progress-fill {
+      height: 100%;
+      width: 0%;
+      background: linear-gradient(90deg, var(--accent), var(--accent-2));
+      transition: width 0.12s linear;
+    }
+
+    .result-section {
+      margin-top: 20px;
+      display: none;
+    }
+    .result-section.active { display: block; }
+
+    .survey-box {
+      margin-top: 18px;
+      padding: 18px;
+      border-radius: 14px;
+      background: linear-gradient(180deg, rgba(56, 189, 248, 0.08), rgba(19, 26, 39, 0.95));
+      border: 1px solid rgba(56, 189, 248, 0.35);
+    }
+    .survey-box h3 { font-size: 1.05rem; margin-bottom: 6px; }
+    .survey-box p { font-size: 0.85rem; color: var(--muted); margin-bottom: 14px; }
+    .rating-grid {
+      display: grid;
+      grid-template-columns: repeat(4, 1fr);
+      gap: 10px;
+    }
+    @media (max-width: 600px) {
+      .rating-grid { grid-template-columns: repeat(2, 1fr); }
+    }
+    .rate-btn {
+      background: var(--surface-2);
+      border: 1px solid var(--border);
+      color: var(--text);
+      padding: 12px 8px;
+      border-radius: 10px;
+      font-size: 0.86rem;
+      font-weight: 600;
+      cursor: pointer;
+    }
+    .rate-btn:hover { border-color: var(--accent); background: rgba(56, 189, 248, 0.12); }
+    .rate-btn.selected {
+      background: var(--accent);
+      color: #06101d;
+      border-color: var(--accent);
+    }
+    .history-list {
+      margin-top: 14px;
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+      max-height: 150px;
+      overflow-y: auto;
+    }
+    .history-item {
+      display: flex;
+      justify-content: space-between;
+      font-size: 0.8rem;
+      padding: 7px 10px;
+      border-radius: 8px;
+      background: rgba(0, 0, 0, 0.25);
+      border: 1px solid var(--border);
+      color: var(--muted);
+    }
+    .history-item strong { color: var(--text); }
+  </style>
+</head>
+<body>
+  <header>
+    <div class="header-inner">
+      <div class="brand">
+        <div class="logo">SM</div>
+        <div>
+          <h1>SkinMesh Studio</h1>
+          <p>Análise frame a frame com malha sobre a pele</p>
+        </div>
+      </div>
+      <div class="badge">Limite: 10 min • Processamento local</div>
+    </div>
+  </header>
+
+  <main>
+    <!-- Painel lateral -->
+    <section class="card">
+      <h2>1. Vídeo e Configurações</h2>
+
+      <label class="dropzone" id="dropzone">
+        <input type="file" id="fileInput" accept="video/mp4,video/webm,video/quicktime,.mp4,.webm,.mov" />
+        <strong>Clique ou arraste um vídeo aqui</strong>
+        <span>MP4, WebM ou MOV • Máximo de 10 minutos</span>
+      </label>
+
+      <div id="validationAlert" class="alert"></div>
+
+      <div class="meta-grid" id="metaGrid" style="display:none;">
+        <div class="meta-item"><small>Arquivo</small><span id="metaName">-</span></div>
+        <div class="meta-item"><small>Duração</small><span id="metaDuration">-</span></div>
+        <div class="meta-item"><small>Resolução</small><span id="metaRes">-</span></div>
+        <div class="meta-item"><small>Tamanho</small><span id="metaSize">-</span></div>
+      </div>
+
+      <div class="control">
+        <label><span>Estilo da malha</span></label>
+        <select id="meshType">
+          <option value="triangular">Triangular (Wireframe)</option>
+          <option value="hexagonal">Hexagonal (Colmeia)</option>
+        </select>
+      </div>
+
+      <div class="control">
+        <label><span>Modo de visualização</span></label>
+        <select id="viewMode">
+          <option value="overlay">Vídeo + Malha na pele</option>
+          <option value="mask">Máscara de pele + Malha</option>
+          <option value="meshOnly">Apenas malha</option>
+        </select>
+      </div>
+
+      <div class="control">
+        <label><span>Taxa de análise (FPS)</span><strong id="fpsVal">12 fps</strong></label>
+        <input type="range" id="fpsRange" min="5" max="24" value="12" />
+      </div>
+
+      <div class="control">
+        <label><span>Densidade da malha (espaçamento)</span><strong id="densityVal">22 px</strong></label>
+        <input type="range" id="densityRange" min="12" max="42" value="22" />
+      </div>
+
+      <div class="control">
+        <label><span>Opacidade da malha</span><strong id="opacityVal">80%</strong></label>
+        <input type="range" id="opacityRange" min="20" max="100" value="80" />
+      </div>
+
+      <div class="control">
+        <label><span>Cor da malha</span></label>
+        <input type="color" id="meshColor" value="#22d3ee" />
+      </div>
+
+      <div class="btn-row">
+        <button id="processBtn" class="btn-primary" disabled>Analisar Vídeo</button>
+        <button id="cancelBtn" class="btn-danger" style="display:none;">Cancelar</button>
+      </div>
+    </section>
+
+    <!-- Área de visualização -->
+    <section class="card">
+      <h2>2. Visualização Frame a Frame</h2>
+
+      <div class="preview-wrap" id="previewWrap">
+        <div class="placeholder" id="placeholder">
+          Envie um vídeo de até 10 minutos para iniciar a análise de pele frame a frame.
+        </div>
+        <canvas id="outputCanvas" style="display:none;"></canvas>
+      </div>
+
+      <div class="progress-box">
+        <div class="progress-top">
+          <span id="statusText">Aguardando vídeo...</span>
+          <strong id="progressPct">0%</strong>
+        </div>
+        <div class="progress-bar">
+          <div class="progress-fill" id="progressFill"></div>
+        </div>
+        <div style="margin-top:6px; font-size:0.78rem; color:var(--muted);" id="frameInfo">
+          Frame 0 / 0
+        </div>
+      </div>
+
+      <!-- Resultado final -->
+      <div class="result-section" id="resultSection">
+        <h2 style="margin-top:6px;">3. Resultado Final</h2>
+        <div class="preview-wrap">
+          <video id="resultVideo" controls></video>
+        </div>
+        <div class="btn-row">
+          <a id="downloadLink" class="btn btn-primary" download="skinmesh-resultado.webm">Baixar vídeo processado (.webm)</a>
+          <button id="reprocessBtn" class="btn-secondary">Processar novamente</button>
+        </div>
+
+        <!-- Pesquisa obrigatória -->
+        <div class="survey-box" id="surveyBox">
+          <h3>O resultado ficou bom?</h3>
+          <p>Sua avaliação é registrada localmente neste navegador.</p>
+          <div class="rating-grid">
+            <button class="rate-btn" data-rating="Muito ruim">Muito ruim</button>
+            <button class="rate-btn" data-rating="Ruim">Ruim</button>
+            <button class="rate-btn" data-rating="Bom">Bom</button>
+            <button class="rate-btn" data-rating="Muito bom">Muito bom</button>
+          </div>
+          <div id="surveyMsg" class="alert" style="margin-top:12px;"></div>
+
+          <div class="history-list" id="historyList"></div>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <video id="sourceVideo" muted playsinline style="display:none;"></video>
+  <canvas id="sampleCanvas" style="display:none;"></canvas>
+
+  <script>
+    const MAX_SECONDS = 600; // 10 minutos
+    const STORAGE_KEY = "skinmesh_studio_feedback_v1";
+
+    const dropzone = document.getElementById("dropzone");
+    const fileInput = document.getElementById("fileInput");
+    const validationAlert = document.getElementById("validationAlert");
+    const metaGrid = document.getElementById("metaGrid");
+    const metaName = document.getElementById("metaName");
+    const metaDuration = document.getElementById("metaDuration");
+    const metaRes = document.getElementById("metaRes");
+    const metaSize = document.getElementById("metaSize");
+
+    const meshTypeEl = document.getElementById("meshType");
+    const viewModeEl = document.getElementById("viewMode");
+    const fpsRange = document.getElementById("fpsRange");
+    const densityRange = document.getElementById("densityRange");
+    const opacityRange = document.getElementById("opacityRange");
+    const meshColorEl = document.getElementById("meshColor");
+
+    const fpsVal = document.getElementById("fpsVal");
+    const densityVal = document.getElementById("densityVal");
+    const opacityVal = document.getElementById("opacityVal");
+
+    const processBtn = document.getElementById("processBtn");
+    const cancelBtn = document.getElementById("cancelBtn");
+    const reprocessBtn = document.getElementById("reprocessBtn");
+
+    const sourceVideo = document.getElementById("sourceVideo");
+    const sampleCanvas = document.getElementById("sampleCanvas");
+    const outputCanvas = document.getElementById("outputCanvas");
+    const placeholder = document.getElementById("placeholder");
+
+    const statusText = document.getElementById("statusText");
+    const progressPct = document.getElementById("progressPct");
+    const progressFill = document.getElementById("progressFill");
+    const frameInfo = document.getElementById("frameInfo");
+
+    const resultSection = document.getElementById("resultSection");
+    const resultVideo = document.getElementById("resultVideo");
+    const downloadLink = document.getElementById("downloadLink");
+
+    const surveyMsg = document.getElementById("surveyMsg");
+    const historyList = document.getElementById("historyList");
+    const rateButtons = Array.from(document.querySelectorAll(".rate-btn"));
+
+    let currentFile = null;
+    let currentUrl = null;
+    let isCancelled = false;
+    let isProcessing = false;
+    let resultBlobUrl = null;
+
+    // Labels dos sliders
+    fpsRange.addEventListener("input", () => fpsVal.textContent = `${fpsRange.value} fps`);
+    densityRange.addEventListener("input", () => densityVal.textContent = `${densityRange.value} px`);
+    opacityRange.addEventListener("input", () => opacityVal.textContent = `${opacityRange.value}%`);
+
+    // Drag & Drop
+    dropzone.addEventListener("dragover", (e) => {
+      e.preventDefault();
+      dropzone.classList.add("dragover");
+    });
+    dropzone.addEventListener("dragleave", () => dropzone.classList.remove("dragover"));
+    dropzone.addEventListener("drop", (e) => {
+      e.preventDefault();
+      dropzone.classList.remove("dragover");
+      if (e.dataTransfer.files && e.dataTransfer.files[0]) {
+        handleFile(e.dataTransfer.files[0]);
+      }
+    });
+    fileInput.addEventListener("change", () => {
+      if (fileInput.files && fileInput.files[0]) {
+        handleFile(fileInput.files[0]);
+      }
+    });
+
+    function formatTime(sec) {
+      const m = Math.floor(sec / 60);
+      const s = Math.floor(sec % 60);
+      return `${String(m).padStart(2, "0")}:${String(s).padStart(2, "0")}`;
+    }
+
+    function formatSize(bytes) {
+      if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KB`;
+      return `${(bytes / (1024 * 1024)).toFixed(2)} MB`;
+    }
+
+    function showAlert(msg, type) {
+      validationAlert.textContent = msg;
+      validationAlert.className = `alert ${type}`;
+    }
+
+    function handleFile(file) {
+      if (isProcessing) return;
+      resultSection.classList.remove("active");
+      surveyMsg.className = "alert";
+      surveyMsg.textContent = "";
+      rateButtons.forEach(b => b.classList.remove("selected"));
+
+      if (currentUrl) URL.revokeObjectURL(currentUrl);
+      currentUrl = URL.createObjectURL(file);
+      sourceVideo.src = currentUrl;
+      sourceVideo.load();
+
+      sourceVideo.onloadedmetadata = () => {
+        const dur = sourceVideo.duration;
+        metaGrid.style.display = "grid";
+        metaName.textContent = file.name;
+        metaDuration.textContent = formatTime(dur);
+        metaRes.textContent = `${sourceVideo.videoWidth}x${sourceVideo.videoHeight}`;
+        metaSize.textContent = formatSize(file.size);
+
+        if (!isFinite(dur) || dur <= 0) {
+          showAlert("Não foi possível ler a duração deste vídeo.", "error");
+          processBtn.disabled = true;
+          currentFile = null;
+          return;
+        }
+
+        if (dur > MAX_SECONDS) {
+          showAlert(`Vídeo bloqueado: duração de ${formatTime(dur)} excede o limite máximo de 10:00.`, "error");
+          processBtn.disabled = true;
+          currentFile = null;
+          return;
+        }
+
+        currentFile = file;
+        showAlert(`Vídeo válido (${formatTime(dur)}). Pronto para análise frame a frame.`, "ok");
+        processBtn.disabled = false;
+        statusText.textContent = "Pronto para iniciar.";
+      };
+
+      sourceVideo.onerror = () => {
+        showAlert("Formato não suportado ou arquivo corrompido.", "error");
+        processBtn.disabled = true;
+        currentFile = null;
+      };
+    }
+
+    // Detecção de pele combinando YCbCr e HSV
+    function isSkinPixel(r, g, b) {
+      // YCbCr
+      const cb = 128 - 0.168736 * r - 0.331264 * g + 0.5 * b;
+      const cr = 128 + 0.5 * r - 0.418688 * g - 0.081312 * b;
+      const ycbcrOk = cb >= 77 && cb <= 127 && cr >= 133 && cr <= 173;
+
+      // HSV
+      const rf = r / 255, gf = g / 255, bf = b / 255;
+      const max = Math.max(rf, gf, bf);
+      const min = Math.min(rf, gf, bf);
+      const d = max - min;
+      const s = max === 0 ? 0 : d / max;
+      let h = 0;
+      if (d !== 0) {
+        if (max === rf) h = ((gf - bf) / d) % 6;
+        else if (max === gf) h = (bf - rf) / d + 2;
+        else h = (rf - gf) / d + 4;
+        h *= 60;
+        if (h < 0) h += 360;
+      }
+      const hsvOk = h >= 0 && h <= 50 && s >= 0.15 && s <= 0.72 && max >= 0.25;
+
+      return ycbcrOk && hsvOk;
+    }
+
+    function hexToRgba(hex, alpha) {
+      const clean = hex.replace("#", "");
+      const num = parseInt(clean, 16);
+      const r = (num >> 16) & 255;
+      const g = (num >> 8) & 255;
+      const b = num & 255;
+      return `rgba(${r}, ${g}, ${b}, ${alpha})`;
+    }
+
+    function seekTo(video, time) {
+      return new Promise((resolve) => {
+        const onSeeked = () => {
+          video.removeEventListener("seeked", onSeeked);
+          resolve();
+        };
+        video.addEventListener("seeked", onSeeked);
+        video.currentTime = time;
+      });
+    }
+
+    function drawMeshFrame(ctxOut, ctxSample, width, height) {
+      const mode = viewModeEl.value;
+      const meshType = meshTypeEl.value;
+      const step = parseInt(densityRange.value, 10);
+      const alpha = parseInt(opacityRange.value, 10) / 100;
+      const color = meshColorEl.value;
+
+      ctxSample.drawImage(sourceVideo, 0, 0, width, height);
+      const imgData = ctxSample.getImageData(0, 0, width, height);
+      const data = imgData.data;
+
+      if (mode === "overlay") {
+        ctxOut.drawImage(sourceVideo, 0, 0, width, height);
+      } else if (mode === "mask") {
+        ctxOut.fillStyle = "#080d16";
+        ctxOut.fillRect(0, 0, width, height);
+        const maskImg = ctxOut.createImageData(width, height);
+        const md = maskImg.data;
+        for (let i = 0; i < data.length; i += 4) {
+          if (isSkinPixel(data[i], data[i + 1], data[i + 2])) {
+            md[i] = 240; md[i + 1] = 190; md[i + 2] = 160; md[i + 3] = 95;
+          }
+        }
+        ctxOut.putImageData(maskImg, 0, 0);
+      } else {
+        ctxOut.fillStyle = "#080d16";
+        ctxOut.fillRect(0, 0, width, height);
+      }
+
+      const skinAt = (x, y) => {
+        const ix = Math.max(0, Math.min(width - 1, Math.floor(x)));
+        const iy = Math.max(0, Math.min(height - 1, Math.floor(y)));
+        const idx = (iy * width + ix) * 4;
+        return isSkinPixel(data[idx], data[idx + 1], data[idx + 2]);
+      };
+
+      ctxOut.strokeStyle = hexToRgba(color, alpha);
+      ctxOut.lineWidth = 1.1;
+      ctxOut.beginPath();
+
+      if (meshType === "triangular") {
+        for (let y = 0; y < height - step; y += step) {
+          for (let x = 0; x < width - step; x += step) {
+            const p00 = skinAt(x, y);
+            const p10 = skinAt(x + step, y);
+            const p01 = skinAt(x, y + step);
+            const p11 = skinAt(x + step, y + step);
+            if (p00 && p10 && p01) {
+              ctxOut.moveTo(x, y);
+              ctxOut.lineTo(x + step, y);
+              ctxOut.lineTo(x, y + step);
+              ctxOut.closePath();
+            }
+            if (p10 && p11 && p01) {
+              ctxOut.moveTo(x + step, y);
+              ctxOut.lineTo(x + step, y + step);
+              ctxOut.lineTo(x, y + step);
+              ctxOut.closePath();
+            }
+          }
+        }
+      } else {
+        const r = step * 0.62;
+        const dx = r * 1.5;
+        const dy = r * Math.sqrt(3);
+        for (let col = 0, x = 0; x < width + r; col++, x += dx) {
+          for (let y = (col % 2 ? dy / 2 : 0); y < height + r; y += dy) {
+            if (!skinAt(x, y)) continue;
+            for (let i = 0; i < 6; i++) {
+              const ang = (Math.PI / 3) * i;
+              const px = x + r * Math.cos(ang);
+              const py = y + r * Math.sin(ang);
+              if (i === 0) ctxOut.moveTo(px, py);
+              else ctxOut.lineTo(px, py);
+            }
+            ctxOut.closePath();
+          }
+        }
+      }
+
+      ctxOut.stroke();
+    }
+
+    async function startProcessing() {
+      if (!currentFile || isProcessing) return;
+      isProcessing = true;
+      isCancelled = false;
+      processBtn.disabled = true;
+      cancelBtn.style.display = "inline-flex";
+      resultSection.classList.remove("active");
+      placeholder.style.display = "none";
+      outputCanvas.style.display = "block";
+
+      const maxWidth = 640;
+      const scale = Math.min(1, maxWidth / sourceVideo.videoWidth);
+      const width = Math.max(160, Math.round(sourceVideo.videoWidth * scale));
+      const height = Math.max(120, Math.round(sourceVideo.videoHeight * scale));
+
+      outputCanvas.width = width;
+      outputCanvas.height = height;
+      sampleCanvas.width = width;
+      sampleCanvas.height = height;
+
+      const ctxOut = outputCanvas.getContext("2d");
+      const ctxSample = sampleCanvas.getContext("2d", { willReadFrequently: true });
+
+      const fps = parseInt(fpsRange.value, 10);
+      const duration = sourceVideo.duration;
+      const totalFrames = Math.max(1, Math.floor(duration * fps));
+      const frameStep = 1 / fps;
+
+      const stream = outputCanvas.captureStream(fps);
+      const mimeType = MediaRecorder.isTypeSupported("video/webm;codecs=vp9")
+        ? "video/webm;codecs=vp9"
+        : "video/webm";
+      const recorder = new MediaRecorder(stream, { mimeType });
+      const chunks = [];
+      recorder.ondataavailable = (e) => {
+        if (e.data && e.data.size > 0) chunks.push(e.data);
+      };
+
+      const stopped = new Promise((resolve) => {
+        recorder.onstop = resolve;
+      });
+
+      recorder.start();
+      statusText.textContent = "Analisando frame a frame...";
+
+      for (let i = 0; i < totalFrames; i++) {
+        if (isCancelled) break;
+        const t = Math.min(duration - 0.01, i * frameStep);
+        await seekTo(sourceVideo, t);
+        drawMeshFrame(ctxOut, ctxSample, width, height);
+
+        const pct = Math.round(((i + 1) / totalFrames) * 100);
+        progressPct.textContent = `${pct}%`;
+        progressFill.style.width = `${pct}%`;
+        frameInfo.textContent = `Frame ${i + 1} / ${totalFrames} (${formatTime(t)})`;
+
+        await new Promise((r) => setTimeout(r, Math.max(8, Math.round(1000 / (fps * 1.4)))));
+      }
+
+      recorder.stop();
+      await stopped;
+
+      isProcessing = false;
+      cancelBtn.style.display = "none";
+      processBtn.disabled = false;
+
+      if (isCancelled) {
+        statusText.textContent = "Processamento cancelado.";
+        return;
+      }
+
+      const blob = new Blob(chunks, { type: "video/webm" });
+      if (resultBlobUrl) URL.revokeObjectURL(resultBlobUrl);
+      resultBlobUrl = URL.createObjectURL(blob);
+
+      resultVideo.src = resultBlobUrl;
+      downloadLink.href = resultBlobUrl;
+      resultSection.classList.add("active");
+      statusText.textContent = "Concluído! Responda à avaliação abaixo.";
+      resultSection.scrollIntoView({ behavior: "smooth", block: "start" });
+      renderHistory();
+    }
+
+    processBtn.addEventListener("click", startProcessing);
+    reprocessBtn.addEventListener("click", startProcessing);
+    cancelBtn.addEventListener("click", () => { isCancelled = true; });
+
+    // Pesquisa de satisfação
+    function loadHistory() {
+      try {
+        return JSON.parse(localStorage.getItem(STORAGE_KEY) || "[]");
+      } catch {
+        return [];
+      }
+    }
+
+    function renderHistory() {
+      const list = loadHistory();
+      if (list.length === 0) {
+        historyList.innerHTML = "";
+        return;
+      }
+      historyList.innerHTML = list.slice(0, 8).map(item => `
+        <div class="history-item">
+          <span>${item.file} (${item.date})</span>
+          <strong>${item.rating}</strong>
+        </div>
+      `).join("");
+    }
+
+    rateButtons.forEach((btn) => {
+      btn.addEventListener("click", () => {
+        const rating = btn.dataset.rating;
+        rateButtons.forEach(b => b.classList.remove("selected"));
+        btn.classList.add("selected");
+
+        const entry = {
+          file: currentFile ? currentFile.name : "video",
+          rating,
+          date: new Date().toLocaleString("pt-BR")
+        };
+        const list = loadHistory();
+        list.unshift(entry);
+        localStorage.setItem(STORAGE_KEY, JSON.stringify(list.slice(0, 30)));
+
+        surveyMsg.textContent = `Obrigado! Sua avaliação "${rating}" foi salva.`;
+        surveyMsg.className = "alert ok";
+        renderHistory();
+      });
+    });
+
+    renderHistory();
+  </script>
+</body>
+</html>
