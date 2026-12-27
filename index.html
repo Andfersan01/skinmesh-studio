@@ -9,101 +9,279 @@
 body{margin:0 auto;padding:20px;max-width:480px;background:var(--bg);color:var(--ink);font:17px/1.5 system-ui,sans-serif}
 label,a{display:block;margin:10px 0;padding:16px;border-radius:10px;background:var(--go);color:var(--on);text-align:center;font-weight:600;text-decoration:none}
 input{position:absolute;opacity:0;width:1px}
-canvas{width:100%;border-radius:10px}
+canvas{width:100%;border-radius:10px;margin-top:10px}
+.progress{height:6px;background:#0002;border-radius:3px;overflow:hidden;margin:8px 0}
+.progress>i{display:block;height:100%;background:var(--go);width:0%;transition:width .15s}
 </style>
 <h1>Video MoCap</h1>
-<p>Filme uma pessoa de corpo inteiro, com o celular parado.</p>
+<p>Filme uma pessoa de corpo inteiro, com o celular parado. Funciona com qualquer vídeo (incluindo +18) desde que o corpo esteja visível.</p>
 <label>Gravar agora<input type="file" accept="video/*" capture="environment"></label>
 <label>Escolher vídeo<input type="file" accept="video/*"></label>
 <p id="msg" role="status"></p>
+<div class="progress" hidden id="bar"><i></i></div>
 <div id="result"></div>
 <canvas hidden></canvas>
 <script type="module">
-//<bvh>
-const add=(a,b)=>a.map((n,i)=>n+b[i]), mul=(a,s)=>a.map(n=>n*s), sub=(a,b)=>add(a,mul(b,-1));
+// ====== Math helpers ======
+const add=(a,b)=>a.map((n,i)=>n+b[i]);
+const mul=(a,s)=>a.map(n=>n*s);
+const sub=(a,b)=>add(a,mul(b,-1));
 const dot=(a,b)=>a[0]*b[0]+a[1]*b[1]+a[2]*b[2];
 const cross=(a,b)=>[a[1]*b[2]-a[2]*b[1],a[2]*b[0]-a[0]*b[2],a[0]*b[1]-a[1]*b[0]];
-const unit=a=>mul(a,1/Math.max(Math.hypot(...a),1e-6));
-const I=[[1,0,0],[0,1,0],[0,0,1]]; // matrizes guardadas por colunas
+const unit=a=>{const l=Math.hypot(...a)||1e-6;return mul(a,1/l)};
+const I=[[1,0,0],[0,1,0],[0,0,1]];
 const apply=(m,v)=>add(add(mul(m[0],v[0]),mul(m[1],v[1])),mul(m[2],v[2]));
-const inverse=(m,v)=>m.map(c=>dot(c,v));
+const inverse=(m,v)=>m.map(c=>dot(c,v)); // m stored as columns
 const basis=(r,up)=>{const x=unit(r),z=unit(cross(x,up));return [x,cross(z,x),z]};
-const swing=(a,b)=>{const v=cross(a,b),k=1/(1+Math.max(dot(a,b),-0.999));return I.map(e=>add(add(e,cross(v,e)),mul(cross(v,cross(v,e)),k)))};
-// nome, pai, deslocamento, ponta, ponto inicial, ponto final (em ordem de profundidade)
-const J=[["Hips",-1,[0,0,0],[0,10,0]],["Spine",0,[0,10,0],[0,50,0]],["Head",1,[0,50,0],[0,18,0]],
-["LeftArm",1,[18,45,0],[28,0,0],11,13],["LeftForeArm",3,[28,0,0],[26,0,0],13,15],["LeftHand",4,[26,0,0],[10,0,0],15,19],
-["RightArm",1,[-18,45,0],[-28,0,0],12,14],["RightForeArm",6,[-28,0,0],[-26,0,0],14,16],["RightHand",7,[-26,0,0],[-10,0,0],16,20],
-["LeftUpLeg",0,[10,0,0],[0,-42,0],23,25],["LeftLeg",9,[0,-42,0],[0,-42,0],25,27],["LeftFoot",10,[0,-42,0],[0,-6,14],27,31],
-["RightUpLeg",0,[-10,0,0],[0,-42,0],24,26],["RightLeg",12,[0,-42,0],[0,-42,0],26,28],["RightFoot",13,[0,-42,0],[0,-6,14],28,32]];
-const nums=a=>a.map(n=>n.toFixed(3)).join(" ");
-function toBvh(frames,fps){
+const swing=(a,b)=>{
+  const v=cross(a,b), d=Math.max(dot(a,b),-0.999), k=1/(1+d);
+  return I.map(e=>add(add(e,cross(v,e)),mul(cross(v,cross(v,e)),k)));
+};
+const lerp=(a,b,t)=>add(mul(a,1-t),mul(b,t));
+const nums=a=>a.map(n=>n.toFixed(4)).join(" ");
+
+// ====== Skeleton definition (more complete) ======
+// name, parentIndex, restOffset, tipOffset, landmarkFrom, landmarkTo
+// landmark indices from MediaPipe Pose (33 points)
+const J=[
+  ["Hips",       -1, [0,0,0],    [0,10,0] ],                    // 0  root
+  ["Spine",       0, [0,10,0],   [0,20,0] ],                    // 1
+  ["Spine1",      1, [0,20,0],   [0,20,0] ],                    // 2  mid torso
+  ["Neck",        2, [0,20,0],   [0,12,0] ],                    // 3
+  ["Head",        3, [0,12,0],   [0,14,0] ],                    // 4
+
+  ["LeftShoulder",2, [8,18,0],   [10,0,0] ],                    // 5
+  ["LeftArm",     5, [10,0,0],   [28,0,0], 11,13 ],             // 6
+  ["LeftForeArm", 6, [28,0,0],   [26,0,0], 13,15 ],             // 7
+  ["LeftHand",    7, [26,0,0],   [12,0,0], 15,19 ],             // 8  wrist -> index
+
+  ["RightShoulder",2,[-8,18,0],  [-10,0,0] ],                   // 9
+  ["RightArm",    9, [-10,0,0],  [-28,0,0],12,14 ],             // 10
+  ["RightForeArm",10,[-28,0,0],  [-26,0,0],14,16 ],             // 11
+  ["RightHand",  11, [-26,0,0],  [-12,0,0],16,20 ],             // 12
+
+  ["LeftUpLeg",   0, [9,0,0],    [0,-40,0],23,25 ],             // 13
+  ["LeftLeg",    13, [0,-40,0],  [0,-40,0],25,27 ],             // 14
+  ["LeftFoot",   14, [0,-40,0],  [0,-6,12],27,31 ],             // 15  ankle -> toe
+  ["LeftToeBase",15, [0,-6,12],  [0,0,6] ],                     // 16
+
+  ["RightUpLeg",  0, [-9,0,0],   [0,-40,0],24,26 ],             // 17
+  ["RightLeg",   17, [0,-40,0],  [0,-40,0],26,28 ],             // 18
+  ["RightFoot",  18, [0,-40,0],  [0,-6,12],28,32 ],             // 19
+  ["RightToeBase",19,[0,-6,12],  [0,0,6] ]                      // 20
+];
+
+function toBvh(frames, fps){
   const node=i=>{
-    const [name,,off,tip]=J[i], kids=J.map((j,k)=>j[1]===i?k:-1).filter(k=>k>=0);
+    const [name,,off,tip]=J[i];
+    const kids=J.map((j,k)=>j[1]===i?k:-1).filter(k=>k>=0);
     return `${i?"JOINT":"ROOT"} ${name}\n{\nOFFSET ${nums(off)}\nCHANNELS ${i?"3":"6 Xposition Yposition Zposition"} Zrotation Xrotation Yrotation\n`
       +(kids.length?kids.map(node).join(""):`End Site\n{\nOFFSET ${nums(tip)}\n}\n`)+"}\n";
   };
+
   const rows=frames.map(p=>{
-    const mid=(a,b)=>mul(add(p[a],p[b]),0.5), up=sub(mid(11,12),mid(23,24)), world=[];
-    const row=[0,-Math.min(p[27][1],p[28][1],p[31][1],p[32][1])*100,0];
-    J.forEach(([,parent,,tip,from,to],i)=>{
-      const base=parent<0?I:world[parent];
-      if(i===0) world[i]=basis(sub(p[23],p[24]),up);
-      else if(i===1) world[i]=basis(sub(p[11],p[12]),up);
-      else{
-        const seen=i===2?sub(mid(7,8),mid(11,12)):sub(p[to],p[from]);
-        const turn=swing(unit(tip),inverse(base,unit(seen)));
+    // helper mid point
+    const mid=(a,b)=>mul(add(p[a],p[b]),0.5);
+    // up vector (hips -> shoulders)
+    const up=unit(sub(mid(11,12),mid(23,24)));
+    const world=[];
+
+    // root position: center of hips, feet on ground
+    const hipY = Math.min(p[27][1],p[28][1],p[31][1],p[32][1]);
+    const row = [0, -hipY*100, 0]; // scale to cm-ish
+
+    J.forEach((joint,i)=>{
+      const [,parent,,tip,from,to]=joint;
+      const base = parent<0 ? I : world[parent];
+
+      if(i===0){ // Hips
+        world[i]=basis(sub(p[23],p[24]), up);
+      } else if(i===1 || i===2){ // Spine / Spine1
+        // from hip mid to shoulder mid
+        const dir = sub(mid(11,12), mid(23,24));
+        world[i]=basis(unit(dir), up);
+      } else if(i===3){ // Neck
+        const dir = sub(mid(7,8), mid(11,12)); // mouth/ears approx -> shoulders
+        const turn=swing(unit(tip), inverse(base, unit(dir)));
         world[i]=turn.map(c=>apply(base,c));
+      } else if(i===4){ // Head
+        const dir = sub(p[0], mid(11,12)); // nose relative to shoulders
+        const turn=swing(unit(tip), inverse(base, unit(dir)));
+        world[i]=turn.map(c=>apply(base,c));
+      } else if(from!==undefined && to!==undefined){
+        const seen = sub(p[to], p[from]);
+        const turn = swing(unit(tip), inverse(base, unit(seen)));
+        world[i]=turn.map(c=>apply(base,c));
+      } else {
+        // fixed relative (shoulders, toes)
+        world[i]=base.map(c=>c.slice());
       }
-      const r=world[i].map(c=>inverse(base,c)), d=180/Math.PI; // ordem Z X Y
-      row.push(Math.atan2(-r[1][0],r[1][1])*d, Math.asin(Math.max(-1,Math.min(1,r[1][2])))*d, Math.atan2(-r[0][2],r[2][2])*d);
+
+      // extract ZXY euler relative to parent
+      const r = world[i].map(c=>inverse(base,c));
+      const d=180/Math.PI;
+      const z = Math.atan2(-r[1][0], r[1][1])*d;
+      const x = Math.asin(Math.max(-1,Math.min(1,r[1][2])))*d;
+      const y = Math.atan2(-r[0][2], r[2][2])*d;
+      row.push(z,x,y);
     });
     return nums(row);
   });
+
   return `HIERARCHY\n${node(0)}MOTION\nFrames: ${rows.length}\nFrame Time: ${(1/fps).toFixed(6)}\n${rows.join("\n")}\n`;
 }
-//</bvh>
+
+// ====== MediaPipe setup ======
 const CDN="https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.14";
 const MODEL="https://storage.googleapis.com/mediapipe-models/pose_landmarker/pose_landmarker_full/float16/latest/pose_landmarker_full.task";
-const FPS=30, BONES=[[11,12],[11,13],[13,15],[12,14],[14,16],[11,23],[12,24],[23,24],[23,25],[25,27],[24,26],[26,28]];
-const msg=document.getElementById("msg"), result=document.getElementById("result");
-const canvas=document.querySelector("canvas"), ctx=canvas.getContext("2d");
-let model, clock=0, busy=false;
-const wait=(v,ev)=>new Promise((ok,fail)=>{v["on"+ev]=ok; v.onerror=()=>fail(Error("o navegador não abriu este vídeo"))});
+const FPS=30;
+// bones for on-screen preview (MediaPipe indices)
+const BONES=[
+  [11,12],[11,13],[13,15],[12,14],[14,16],
+  [11,23],[12,24],[23,24],
+  [23,25],[25,27],[27,31],
+  [24,26],[26,28],[28,32],
+  [11,0],[12,0] // shoulders to nose for head hint
+];
+
+const msg=document.getElementById("msg");
+const result=document.getElementById("result");
+const bar=document.getElementById("bar");
+const barInner=bar.querySelector("i");
+const canvas=document.querySelector("canvas");
+const ctx=canvas.getContext("2d");
+
+let model=null, clock=0, busy=false;
+
+const wait=(v,ev)=>new Promise((ok,fail)=>{
+  v["on"+ev]=ok;
+  v.onerror=()=>fail(Error("o navegador não abriu este vídeo"));
+});
+
+function smoothLandmarks(prev, curr, alpha=0.65){
+  if(!prev) return curr;
+  return curr.map((q,i)=>{
+    if(!q) return prev[i];
+    return lerp(prev[i], q, alpha);
+  });
+}
+
 async function capture(file){
-  busy=true; result.innerHTML="";
-  const video=document.createElement("video"), url=URL.createObjectURL(file);
-  video.muted=video.playsInline=true; video.preload="auto";
+  if(busy) return;
+  busy=true;
+  result.innerHTML="";
+  bar.hidden=false;
+  barInner.style.width="0%";
+
+  const video=document.createElement("video");
+  const url=URL.createObjectURL(file);
+  video.muted=true;
+  video.playsInline=true;
+  video.preload="auto";
+
   try{
-    msg.textContent="Carregando o modelo (precisa de internet)...";
+    msg.textContent="Carregando o modelo (precisa de internet na 1ª vez)...";
     if(!model){
-      const {FilesetResolver,PoseLandmarker}=await import(CDN+"/vision_bundle.mjs");
-      model=await PoseLandmarker.createFromOptions(await FilesetResolver.forVisionTasks(CDN+"/wasm"),{baseOptions:{modelAssetPath:MODEL},runningMode:"VIDEO"});
+      const {FilesetResolver, PoseLandmarker}=await import(CDN+"/vision_bundle.mjs");
+      const vision=await FilesetResolver.forVisionTasks(CDN+"/wasm");
+      model=await PoseLandmarker.createFromOptions(vision,{
+        baseOptions:{modelAssetPath:MODEL, delegate:"GPU"},
+        runningMode:"VIDEO",
+        numPoses:1
+      });
     }
-    const ready=wait(video,"loadeddata"); video.src=url; video.load(); await ready;
-    canvas.width=video.videoWidth; canvas.height=video.videoHeight; canvas.hidden=false;
-    const total=Math.floor(video.duration*FPS), frames=[]; let last, missed=0;
+
+    const ready=wait(video,"loadeddata");
+    video.src=url;
+    video.load();
+    await ready;
+
+    canvas.width=video.videoWidth;
+    canvas.height=video.videoHeight;
+    canvas.hidden=false;
+
+    const total=Math.max(1, Math.floor(video.duration*FPS));
+    const frames=[];
+    let last=null;
+    let missed=0;
+    let lastGood=null;
+
     for(let i=0;i<total;i++){
-      const seeked=wait(video,"seeked"); video.currentTime=(i+0.5)/FPS; await seeked;
+      const t=(i+0.5)/FPS;
+      const seeked=wait(video,"seeked");
+      video.currentTime=Math.min(t, video.duration-0.001);
+      await seeked;
+
       ctx.drawImage(video,0,0);
-      const found=model.detectForVideo(video,clock+=1000/FPS), world=found.worldLandmarks[0];
-      if(world){
-        const p=world.map(q=>[q.x,-q.y,-q.z]);
-        last=last?p.map((q,j)=>add(mul(last[j],0.3),mul(q,0.7))):p; // suavização
-        const s=found.landmarks[0];
-        ctx.strokeStyle="#3dffa8"; ctx.lineWidth=canvas.width/120; ctx.beginPath();
-        for(const [a,b] of BONES){ctx.moveTo(s[a].x*canvas.width,s[a].y*canvas.height); ctx.lineTo(s[b].x*canvas.width,s[b].y*canvas.height)}
-        ctx.stroke();
-      } else missed++;
-      if(last) frames.push(last);
+      const result=model.detectForVideo(video, clock+=1000/FPS);
+      const world=result.worldLandmarks?.[0];
+      const imageLm=result.landmarks?.[0];
+
+      if(world && world.length>=33){
+        // convert: MediaPipe Y down → our Y up, flip Z for right-handed
+        let p=world.map(q=>[q.x, -q.y, -q.z]);
+        // mild temporal smoothing
+        p=smoothLandmarks(last, p, 0.55);
+        last=p;
+        lastGood=p;
+        frames.push(p);
+
+        // draw skeleton
+        if(imageLm){
+          ctx.strokeStyle="#3dffa8";
+          ctx.lineWidth=Math.max(2, canvas.width/140);
+          ctx.beginPath();
+          for(const [a,b] of BONES){
+            if(imageLm[a] && imageLm[b] && (imageLm[a].visibility??1)>0.3 && (imageLm[b].visibility??1)>0.3){
+              ctx.moveTo(imageLm[a].x*canvas.width, imageLm[a].y*canvas.height);
+              ctx.lineTo(imageLm[b].x*canvas.width, imageLm[b].y*canvas.height);
+            }
+          }
+          ctx.stroke();
+        }
+      } else {
+        missed++;
+        // keep last good pose so animation does not jump / lose bones
+        if(lastGood) frames.push(lastGood.map(q=>q.slice()));
+      }
+
+      const pct=((i+1)/total*100)|0;
+      barInner.style.width=pct+"%";
       msg.textContent=`Processando quadro ${i+1} de ${total}`;
     }
-    if(!frames.length) throw Error("nenhuma pessoa encontrada");
-    const link=Object.assign(document.createElement("a"),{textContent:"Baixar BVH",download:"mocap.bvh",href:URL.createObjectURL(new Blob([toBvh(frames,FPS)]))});
+
+    if(!frames.length) throw Error("nenhuma pessoa encontrada no vídeo");
+
+    // final light pass: fill any remaining holes by repeating neighbours
+    for(let i=1;i<frames.length-1;i++){
+      if(!frames[i]) frames[i]=frames[i-1]||frames[i+1];
+    }
+
+    const bvh=toBvh(frames, FPS);
+    const blob=new Blob([bvh],{type:"text/plain"});
+    const link=Object.assign(document.createElement("a"),{
+      textContent:"Baixar BVH ("+frames.length+" frames)",
+      download:"mocap.bvh",
+      href:URL.createObjectURL(blob)
+    });
     result.append(link);
-    msg.textContent=`Pronto. Quadros sem detecção: ${missed}`;
-  }catch(e){msg.textContent="Não deu certo: "+(e.message||e)}
-  finally{URL.revokeObjectURL(url); busy=false}
+    msg.textContent=`Pronto. Quadros sem detecção: ${missed} (preenchidos automaticamente)`;
+  }catch(e){
+    console.error(e);
+    msg.textContent="Não deu certo: "+(e.message||e);
+  }finally{
+    URL.revokeObjectURL(url);
+    busy=false;
+    bar.hidden=true;
+  }
 }
-for(const input of document.querySelectorAll("input")) input.onchange=()=>{const file=input.files[0]; input.value=""; if(file&&!busy) capture(file)};
+
+for(const input of document.querySelectorAll("input")){
+  input.onchange=()=>{
+    const file=input.files[0];
+    input.value="";
+    if(file && !busy) capture(file);
+  };
+}
 </script>
 </html>
